@@ -14,7 +14,9 @@ from .blocks import (
     Chart,
     Page,
     chart,
+    code_block,
     col,
+    column,
     dashboard,
     echarts_init,
     html_block,
@@ -27,6 +29,7 @@ from .blocks import (
 )
 from .charts import (
     bar,
+    bar3d,
     boxplot,
     calendar_heatmap,
     candlestick,
@@ -36,13 +39,16 @@ from .charts import (
     heatmap,
     histogram,
     line,
+    line3d,
     network,
     parallel,
     pie,
     radar,
     sankey,
     scatter,
+    scatter3d,
     sunburst,
+    surface,
     tree,
     treemap,
 )
@@ -85,7 +91,7 @@ if TYPE_CHECKING:
         serve,
     )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Names used by code written before 0.2.
 _js = js
@@ -95,10 +101,10 @@ _active_palette = get_palette
 _SERVER = ("Checkbox", "Dropdown", "NumberInput", "RangeSlider", "Server", "Slider", "Tabs", "TextInput", "create_app", "mount", "serve")
 
 __all__ = [
-    "Block", "Chart", "Page", "bar", "boxplot", "calendar_heatmap", "candlestick", "chart", "chord", "col", "dashboard", "echarts_init",
-    "funnel", "gauge", "get_palette", "heatmap", "histogram", "html_block", "image_block", "js", "kpi_row", "line", "network", "parallel",
-    "pie", "power_table", "radar", "register_theme", "reset", "reset_css", "reset_palette", "row", "sankey", "scatter", "set_assets", "set_css",
-    "set_font", "set_output", "set_palette", "set_theme", "sunburst", "table_block", "text_block", "tree", "treemap", "with_checkboxes",
+    "Block", "Chart", "Page", "bar", "bar3d", "boxplot", "calendar_heatmap", "candlestick", "chart", "chord", "code_block", "col", "column", "dashboard", "echarts_init",
+    "funnel", "gauge", "get_palette", "heatmap", "histogram", "html_block", "image_block", "js", "kpi_row", "line", "line3d", "network", "parallel",
+    "pie", "power_table", "radar", "register_theme", "reset", "reset_css", "reset_palette", "row", "sankey", "scatter", "scatter3d", "set_assets", "set_css",
+    "set_font", "set_output", "set_palette", "set_theme", "sunburst", "surface", "table_block", "text_block", "tree", "treemap", "with_checkboxes",
     "with_dropdown", "with_multi_dropdown", "with_multiselect_dropdown", "with_number_input", "with_slider", "with_tabs", "with_text_input",
     "Checkbox", "Dropdown", "NumberInput", "RangeSlider", "Server", "Slider", "Tabs", "TextInput", "create_app", "mount", "serve",
 ]

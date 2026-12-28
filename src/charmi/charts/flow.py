@@ -62,7 +62,7 @@ def sankey(
             "tooltip": {"trigger": "item", "formatter": _EDGE},
             "series": [{
                 "type": "sankey", "data": ns, "links": lk, "nodeWidth": node_width, "nodeGap": node_gap, "orient": orient,
-                "left": 8, "right": 120 if show_labels and orient == "horizontal" else 8, "top": 8, "bottom": 28 if orient == "vertical" else 8,
+                "left": 8, "right": 120 if show_labels and orient == "horizontal" else 30 if show_labels else 8, "top": 8, "bottom": 28 if orient == "vertical" else 8,
                 "lineStyle": {"color": "gradient", "opacity": 0.35, "curveness": 0.5 if curve_type == "curve" else 0},
                 "itemStyle": {"borderWidth": 0, "borderRadius": 2},
                 "label": {"show": show_labels, "position": "right" if orient == "horizontal" else "bottom"},
@@ -136,17 +136,17 @@ def chord(
 def network(
     data: Any = None, source: str = "source", target: str = "target", value: str | None = "value", *,
     groups: dict[str, str] | None = None, sizes: dict[str, float] | None = None, size_range: tuple[float, float] = (12, 46),
-    layout: str = "force", repulsion: float = 420, directed: bool = False, show_labels: bool = True,
+    layout: str = "force", repulsion: float | None = None, directed: bool = False, show_labels: bool = True,
     title: str = "", height: Any = "520px", col_span: int = 1, output: str | None = None, _as_block: bool = False,
 ) -> Any:
-    """Network graph. Drag nodes, scroll to zoom, hover to highlight neighbours.
+    """Network graph. Drag nodes, click and scroll to zoom, hover to highlight neighbours.
 
     ::
 
         network(df, "from", "to", "weight", groups={"Ana": "Research", "Ben": "Sales"})
         network([("Ana", "Ben"), ("Ben", "Eve")], layout="circular")
 
-    Node size follows the number of connections unless ``sizes`` is given.
+    ``repulsion`` spreads the nodes; by default it shrinks as their number grows. Node size follows the number of connections unless ``sizes`` is given.
     """
     lk = _links("network", data, source, target, value)
     nm = _names(lk)
@@ -159,14 +159,16 @@ def network(
     cats = list(dict.fromkeys(groups.get(n, "Other") for n in nm)) if groups else []
     w = [x["value"] or 0 for x in lk]
     wr = (max(w, default=1) - min(w, default=0)) or 1
+    tight = min(1.0, (16 / max(1, len(nm))) ** 0.75)  # keep large networks inside the frame
+    pad = 74 if layout == "circular" and show_labels else 10
     opt = {
         "tooltip": {"formatter": _EDGE}, **legend(bool(cats), data=cats),
         "series": [drop_none({
-            "type": "graph", "layout": layout, "roam": True, "draggable": layout == "force", "top": 40 if cats else 8, "bottom": 8,
+            "type": "graph", "layout": layout, "roam": True, "draggable": layout == "force", "top": pad + (32 if cats else 0), "bottom": pad, "left": pad, "right": pad,
             "data": [drop_none({"name": n, "value": size[n], "symbolSize": a + (b - a) * ((size[n] - lo) / rng) ** 0.5,
                                 "category": cats.index(groups.get(n, "Other")) if groups else None}) for n in nm],
             "links": [{**x, "source": str(x["source"]), "target": str(x["target"]), "lineStyle": {"width": 1 + 4 * ((x["value"] or 0) - min(w)) / wr if len(set(w)) > 1 else 1.5}} for x in lk],
-            "categories": [{"name": c} for c in cats] or None, "force": {"repulsion": repulsion, "edgeLength": [70, 170], "gravity": 0.09},
+            "categories": [{"name": c} for c in cats] or None, "force": {"repulsion": repulsion or 420 * tight, "edgeLength": [70 * tight, 170 * tight], "gravity": 0.09 / tight},
             "circular": {"rotateLabel": True}, "edgeSymbol": ["none", "arrow"] if directed else None, "edgeSymbolSize": 8 if directed else None,
             "label": {"show": show_labels, "position": "right"}, "labelLayout": {"hideOverlap": True},
             "lineStyle": {"opacity": 0.45, "curveness": 0.15 if directed or layout == "circular" else 0},
@@ -199,12 +201,17 @@ def tree(
     pad = {"left": 90, "right": 130} if orient in ("LR", "RL") and not radial else {"left": 24, "right": 24}
     if orient == "RL":
         pad = {"left": 130, "right": 90}
+    leaf = {"position": side[1], "rotate": -90 if orient == "TB" else 90, "align": "left", "verticalAlign": "middle", "distance": 8} if orient in ("TB", "BT") and not radial else lab(side[1])
+    end = 110 if orient in ("TB", "BT") else 30
+    edge = {"top": 84, "bottom": 84} if radial else {"top": end if orient == "BT" else 30, "bottom": end if orient == "TB" else 30}
+    if radial:
+        pad = {"left": 84, "right": 84}
     opt = {
         "tooltip": {"trigger": "item", "formatter": js("function(p){return '<b>'+Charmi.esc(p.name)+'</b>'+(p.value!=null?'<br>'+Charmi.fmt(p.value):'')}")},
         "series": [drop_none({
-            "type": "tree", "data": [data], **pad, "top": 30, "bottom": 30, "orient": None if radial else orient, "layout": layout,
+            "type": "tree", "data": [data], **pad, **edge, "orient": None if radial else orient, "layout": layout,
             "initialTreeDepth": initial_depth, "edgeShape": None if radial else edge_shape, "symbol": symbol, "symbolSize": symbol_size, "roam": True,
-            "label": lab(side[0]), "leaves": {"label": lab(side[1]), "itemStyle": {"color": leaf_color, "borderColor": leaf_color}},
+            "label": lab(side[0]), "leaves": {"label": leaf, "itemStyle": {"color": leaf_color, "borderColor": leaf_color}},
             "itemStyle": {"color": node_color, "borderColor": node_color}, "lineStyle": {"width": 1.5},
             "emphasis": {"focus": "descendant"}, "expandAndCollapse": True, "animationDuration": 500,
         })],

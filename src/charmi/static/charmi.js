@@ -37,7 +37,7 @@
 
   /* ---------- theme ---------- */
   C.setup = function (cfg) {
-    C.themes = cfg.themes;
+    C.themes = cfg.themes; glSrc = cfg.gl;
     let name = cfg.theme;
     if (name === 'auto') name = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     C.theme = name;
@@ -47,7 +47,8 @@
   C.setTheme = function (name) {
     C.theme = name;
     document.documentElement.dataset.theme = name;
-    for (const r of Object.values(charts)) {
+    for (const [id, r] of Object.entries(charts)) {
+      if (r.gl) { const o = r.option; dispose(id); if (ensure(id, null, true)) C.apply(id, o); continue; }   // WebGL scenes keep old colours otherwise
       r.inst.setTheme('charmi-' + name);
       if (r.option) { r.sig = null; C.apply(r.el.id, r.option); }
     }
@@ -93,15 +94,52 @@
   }
   C.apply = function (id, option) {
     const r = charts[id];
+    if (!r && watched[id]) watched[id].option = option;   // drawn once it is on screen
     if (!r || !option) return;
     const sig = signature(option);
     r.option = option;
     const o = resolve(option);
     if (o.aria === undefined) o.aria = { enabled: true };
+    if (r.gl && o.grid3D?.viewControl?.distance) {          // step back in narrow cards, so the scene is not cropped
+      const ratio = (r.el.clientWidth - (o.grid3D.right || 0)) / r.el.clientHeight;
+      o.grid3D.viewControl = Object.assign({}, o.grid3D.viewControl, { distance: o.grid3D.viewControl.distance * Math.max(1, (1.3 / ratio) ** 0.7) });
+    }
     r.inst.setOption(o, { notMerge: !(sig && sig === r.sig) });
     r.sig = sig;
   };
-  function ensure(id, group) {
+  /* Charts that wait to be on screen: lazy ones draw once, 3D ones are also released when they
+     leave, because browsers allow only about 16 WebGL scenes at a time. */
+  const watched = {};                      // id -> {el, option, io}
+  let glSrc = '', glLoading = null;
+  function loadGL() {
+    if (window['echarts-gl']) return Promise.resolve();
+    return glLoading ||= new Promise((ok, bad) => document.head.append(h('script', { src: glSrc, onload: ok, onerror: () => bad(new Error('3D charts need ECharts GL, which could not be loaded. Save with offline=True to include it.')) })));
+  }
+  function watch(id, spec) {
+    const el = $(id);
+    if (watched[id] && watched[id].el === el) return;
+    watched[id]?.io.disconnect();
+    const w = watched[id] = { el, option: null, on: false };
+    const show = () => { if (w.on && watched[id] === w && !charts[id] && ensure(id, spec.group, spec.gl)) C.apply(id, w.option); };
+    w.show = () => { w.on = true; if (spec.gl) loadGL().then(show, e => { el.innerHTML = ''; el.append(h('div', { class: 'ec-error' }, e.message)); }); else show(); };
+    w.io = new IntersectionObserver(es => {
+      if (es[es.length - 1].isIntersecting) { w.show(); if (!spec.gl) w.io.disconnect(); }
+      else if (spec.gl) { w.on = false; if (charts[id]) { w.option = charts[id].option; dispose(id); } }
+    }, { rootMargin: spec.gl ? '100px' : '250px' });
+    w.io.observe(el);
+  }
+  window.addEventListener('beforeprint', () => { for (const w of Object.values(watched)) if (!w.on) w.show(); });
+
+  /* The wheel scrolls the page until a chart is clicked; then it zooms, until the pointer leaves. */
+  function guardWheel(el) {
+    if (el.dataset.wheel) return;
+    el.dataset.wheel = 'page';
+    el.addEventListener('pointerdown', () => { el.dataset.wheel = 'chart'; }, true);
+    el.addEventListener('pointerleave', () => { el.dataset.wheel = 'page'; });
+    for (const t of ['wheel', 'mousewheel']) el.addEventListener(t, e => { if (el.dataset.wheel === 'page') e.stopPropagation(); }, { capture: true, passive: true });
+  }
+
+  function ensure(id, group, gl) {
     const el = $(id);
     if (!window.echarts) {
       el.innerHTML = '<div class="ec-error">ECharts could not be loaded (no internet access?). ' +
@@ -114,7 +152,8 @@
       const inst = echarts.init(el, 'charmi-' + C.theme, { renderer: 'canvas' });
       const ro = new ResizeObserver(() => inst.resize());
       ro.observe(el);
-      r = charts[id] = { el, inst, ro };
+      guardWheel(el);
+      r = charts[id] = { el, inst, ro, gl };
     }
     if (group) { r.inst.group = group; echarts.connect(group); }
     return true;
@@ -122,7 +161,8 @@
   function dispose(id) { const r = charts[id]; if (r) { r.ro.disconnect(); r.inst.dispose(); delete charts[id]; } }
 
   C.mount = function (id, spec) {
-    if (!ensure(id, spec.group)) return;
+    if ((spec.gl || spec.lazy) && window.echarts) watch(id, spec);
+    else if (!ensure(id, spec.group)) return;
     const ctl = $(id + '-ctl');
     ctl.replaceChildren();
     KINDS[spec.kind](id, spec, ctl);
@@ -369,6 +409,7 @@
         if (el && el.classList.contains('ec-chart')) { old.style.height = el.style.height; el.replaceWith(old); } else dispose(id);
       }
       area.replaceChildren(t.content);
+      for (const id in watched) if (!document.contains(watched[id].el)) { watched[id].io.disconnect(); delete watched[id]; }
       new Function(frag.script)();
     }
     const soon = debounce(send, 90);
@@ -398,6 +439,16 @@
     }
     if (!cfg.controls.length) bar.hidden = true;
     if (cfg.refresh) setInterval(() => { if (!document.hidden) send(); }, cfg.refresh * 1000);
+  };
+
+  C.copy = function (btn) {
+    const text = btn.parentElement.querySelector('code').textContent;
+    const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy'; }, 1400); };
+    const fallback = () => {               // clipboard access is blocked in many iframes
+      const t = h('textarea', { value: text }); document.body.append(t); t.select();
+      try { if (document.execCommand('copy')) done(); } finally { t.remove(); }
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
   };
 
   /* Inside a notebook iframe: grow to fit the content. */

@@ -148,3 +148,38 @@ def test_live_app(open_page):
         assert option(page)["y"] == [2, 2]
     finally:
         server.stop()
+
+
+def test_3d_scenes_are_released_off_screen(open_page):
+    fig = ch.surface(lambda x, y: x * y, points=12, tabs=None)
+    page = open_page(ch.dashboard([fig] * 24))
+    page.wait_for_function("Object.keys(Charmi.charts).length > 0")
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    page.wait_for_function("Charmi.charts.ec24 && !Charmi.charts.ec1")
+    assert page.evaluate("Object.keys(Charmi.charts).length") < 8
+    page.evaluate("Charmi.toggleTheme()")
+    page.wait_for_timeout(300)
+    assert page.evaluate("Charmi.charts.ec24.inst.getOption().series.length") == 1
+
+
+def test_lazy_pages_draw_on_scroll_and_keep_control_state(open_page):
+    page = open_page(ch.dashboard([ch.bar(["a"], tabs={"A": [1], "B": [2]}, x=[0])] * 12, lazy=True))
+    page.wait_for_function("Charmi.charts.ec1")
+    assert not page.evaluate("!!Charmi.charts.ec12")
+    page.evaluate("document.querySelectorAll('#ec12-ctl .ec-tab')[1].click()")   # before the chart exists
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    page.wait_for_function("Charmi.charts.ec12")
+    assert option(page, 12)["y"] == [2]
+
+
+def test_wheel_scrolls_the_page_until_a_chart_is_clicked(open_page):
+    page = open_page(ch.dashboard([ch.line(list(range(50)), zoom=True)] * 4))
+    page.mouse.move(600, 250)
+    page.mouse.wheel(0, 120)
+    page.wait_for_function("scrollY > 50")
+    page.evaluate("scrollTo(0, 0)")
+    page.wait_for_function("scrollY === 0")
+    page.mouse.click(600, 250)
+    page.mouse.wheel(0, -120)
+    page.wait_for_function("Charmi.charts.ec1.inst.getOption().dataZoom[0].end < 100")
+    assert page.evaluate("scrollY") == 0

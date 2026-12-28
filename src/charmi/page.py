@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 ECHARTS_VERSION = "6.1.0"
 ECHARTS_CDN = f"https://cdn.jsdelivr.net/npm/echarts@{ECHARTS_VERSION}/dist/echarts.min.js"
+ECHARTS_GL_CDN = "https://cdn.jsdelivr.net/npm/echarts-gl@2.1.0/dist/echarts-gl.min.js"  # 3D charts only
 
 
 @cache
@@ -32,6 +33,7 @@ class Context:
         self._n = 0
         self.scripts: list[str] = []
         self.group: str | None = None
+        self.lazy = False
 
     def next_id(self) -> str:
         self._n += 1
@@ -56,6 +58,7 @@ def render(
     offline: bool | None = None,
     embed: bool = False,
     echarts_src: str | None = None,
+    gl_src: str | None = None,
 ) -> str:
     """Wrap rendered blocks in a complete HTML document."""
     active = theme or style.CONFIG.theme
@@ -63,12 +66,15 @@ def render(
         raise ValueError(f"unknown theme {active!r}; choose from {['auto', *style.CONFIG.themes]}")
     names = style.page_themes(active)
     setup = {
+        "gl": gl_src or ECHARTS_GL_CDN,  # fetched by the browser when a 3D chart first appears
         "theme": active,
         "themes": {n: {"tokens": style.tokens(n), "echarts": style.echarts_theme(n)} for n in names},
     }
     inline = style.CONFIG.assets == "inline" if offline is None else offline
     if inline:
         lib = f"<script>{asset('echarts.min.js')}</script>"
+        if '"gl":true' in script:  # set by Chart for 3D options
+            lib += f"\n<script>{asset('echarts-gl.min.js')}</script>"
     else:
         lib = f'<script src="{_html.escape(echarts_src or ECHARTS_CDN)}"></script>'
 
@@ -159,10 +165,12 @@ def write_png(page: str, path: str | Path, *, width: int = 1200, scale: float = 
 
     def shoot() -> None:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+            browser = pw.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])  # 3D without a GPU
             tab = browser.new_page(viewport={"width": width, "height": 600}, device_scale_factor=scale)
             tab.set_content(page, wait_until="load")
-            tab.wait_for_timeout(1500)  # let the entry animation finish
+            # Charts further down draw when they become visible, so make everything visible.
+            tab.set_viewport_size({"width": width, "height": max(600, tab.evaluate("document.documentElement.scrollHeight"))})
+            tab.wait_for_timeout(2000)  # let the entry animation finish
             tab.screenshot(path=str(p), full_page=True)
             browser.close()
 

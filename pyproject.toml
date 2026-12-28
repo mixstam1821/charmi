@@ -8,8 +8,8 @@ dynamic = ["version"]
 description = "Beautiful, interactive ECharts from Python: one-line charts, standalone HTML dashboards, and live apps."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT AND Apache-2.0"
-license-files = ["LICENSE", "src/charmi/static/echarts.LICENSE.txt"]
+license = "MIT AND Apache-2.0 AND BSD-3-Clause"
+license-files = ["LICENSE", "src/charmi/static/echarts.LICENSE.txt", "src/charmi/static/echarts-gl.LICENSE.txt"]
 authors = [{ name = "Michail Stamatis" }]
 keywords = ["echarts", "charts", "visualization", "dashboard", "jupyter", "pandas", "fastapi"]
 classifiers = [

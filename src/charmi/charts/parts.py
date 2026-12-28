@@ -100,7 +100,7 @@ def pie(
             opt.update(_legend(True, top="bottom"))
         if center:
             opt["graphic"] = {"type": "text", "left": "center", "top": "43%" if legend else "47%", "style": {
-                "text": center, "fill": "charmi:text", "fontSize": 24, "fontWeight": 700, "textAlign": "center"}}
+                "text": center, "fill": "charmi:text", "fontFamily": "charmi:font", "fontSize": 24, "fontWeight": 700, "textAlign": "center"}}
         return opt
 
     return finish(
@@ -117,7 +117,7 @@ def funnel(
     data: Any = None, labels: Any = None, values: Any = None, *,
     dropdown: Any = None, dropdown_label: str = "Metric", tabs: Any = None, slider: Any = None, slider_label: str = "Period",
     color_palette: list[str] | None = None, sort: str = "descending", orient: str = "vertical", gap: int = 2,
-    show_labels: bool = True, label_pos: str = "inside", show_conversion: bool = True,
+    show_labels: bool = True, label_pos: str | None = None, show_conversion: bool = True,
     title: str = "", height: Any = "460px", col_span: int = 1, output: str | None = None, _as_block: bool = False,
 ) -> Any:
     """Conversion funnel. Labels show each stage as a share of the first; hover adds the step rate.
@@ -140,6 +140,8 @@ def funnel(
         if not nm or v is None:
             raise ValueError("funnel(): pass stage labels and values")
         v = clean(v)
+        # White labels only fit inside wide stages.
+        place = label_pos or ("inside" if min(q or 0 for q in v) > 0.3 * max(q or 0 for q in v) else "right")
         first = v[0] or 1
         items = [{"name": a, "value": b, "share": f"{b / first * 100:.1f}%" if show_conversion and i else "",
                   "step": f"{b / v[i - 1] * 100:.1f}%" if i and v[i - 1] else "",
@@ -150,12 +152,12 @@ def funnel(
                 "function(p){var d=p.data;return '<b>'+Charmi.esc(p.name)+'</b><br>'+Charmi.fmt(p.value)+(d.share?'<br>'+d.share+' of the first stage':'')"
                 "+(d.step?'<br>'+d.step+' of the previous stage':'')}")},
             "series": [{
-                "type": "funnel", "left": "5%", "right": "5%", "top": 8, "bottom": 8, "min": 0, "max": max(v), "minSize": "6%",
+                "type": "funnel", "left": "5%", "right": "5%" if place == "inside" else 150, "top": 8, "bottom": 8, "min": 0, "max": max(v), "minSize": "6%",
                 "sort": sort, "orient": orient, "gap": gap, "data": items,
                 "itemStyle": {"borderWidth": 0},
-                "label": {"show": show_labels, "position": label_pos, "formatter": js(
+                "label": {"show": show_labels, "position": place, "formatter": js(
                     "function(p){var d=p.data;return p.name+'  '+Charmi.fmt(p.value)+(d.share?'  ('+d.share+')':'')}"),
-                    **({"color": "#fff", "textBorderColor": "rgba(0,0,0,.45)", "textBorderWidth": 2} if label_pos == "inside" else {"color": "charmi:text_dim"})},
+                    **({"color": "#fff", "textBorderColor": "rgba(0,0,0,.45)", "textBorderWidth": 2} if place == "inside" else {"color": "charmi:text_dim"})},
             }],
         })
 

@@ -31,6 +31,13 @@ def test_output_argument(monkeypatch):
     assert isinstance(ch.bar(["a"], [1], _as_block=True), ch.Chart)
 
 
+def test_code_block():
+    html = ch.code_block("x = \"<b>\"  # é\nfor i in f(1): pass")["html"]
+    assert "&lt;b&gt;" in html and "<b>" not in html
+    assert '<span class="tk-k">for</span>' in html and '<span class="tk-c"># é</span>' in html
+    assert "not ( python" in ch.code_block("not ( python")["html"].replace('<span class="tk-k">not</span>', "not")
+
+
 def test_text_is_escaped():
     html = ch.dashboard([ch.table_block(pd.DataFrame({"<b>": ["<i>"]}), title="<u>"), ch.kpi_row([{"label": "<s>", "value": 1}])], title="<h>").to_html()
     for tag in ("<b>", "<i>", "<u>", "<s>", "<h>"):

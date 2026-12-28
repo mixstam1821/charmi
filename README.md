@@ -4,7 +4,7 @@ Beautiful, interactive [ECharts](https://echarts.apache.org) from Python. One li
 
 ![A charmi dashboard](https://raw.githubusercontent.com/mixstam1821/charmi/main/docs/images/dashboard.png)
 
-**[Open the live gallery](https://mixstam1821.github.io/charmi/)** · [Examples](https://github.com/mixstam1821/charmi/tree/main/examples) · [Changelog](https://github.com/mixstam1821/charmi/blob/main/CHANGELOG.md)
+**[Showcase: every chart with its code](https://mixstam1821.github.io/charmi/showcase.html)** · [Gallery](https://mixstam1821.github.io/charmi/) · [Examples](https://github.com/mixstam1821/charmi/tree/main/examples) · [Changelog](https://github.com/mixstam1821/charmi/blob/main/CHANGELOG.md)
 
 ```bash
 pip install charmi              # charts and dashboards
@@ -35,11 +35,14 @@ In a notebook the chart appears under the cell. In a script it opens in your bro
 | send someone a report | `ch.dashboard([...], output="report.html")` | one HTML file that needs no server |
 | let people explore big data or a model | `ch.serve(build, controls)` | a live app; the data stays on the server |
 | add charts to a FastAPI site | `ch.mount(app, build, controls, path="/explore")` | a page next to your own routes |
+| use it in Streamlit | `st.iframe(fig.to_html(embed=True))` | the chart in your Streamlit page |
 | use something specific in ECharts | `ch.chart(option)` | any ECharts option, as it is |
 
 ## Charts
 
 `line` `bar` `scatter` `pie` `histogram` `boxplot` `heatmap` `calendar_heatmap` `treemap` `sunburst` `tree` `sankey` `chord` `network` `funnel` `radar` `parallel` `gauge` `candlestick`
+
+In 3D: `surface` `scatter3d` `bar3d` `line3d`
 
 They take DataFrames (pandas or Polars), lists, dicts or arrays:
 
@@ -54,6 +57,12 @@ For long tables, `by=` makes one series per group:
 ```python
 long = df.melt("month", var_name="kind", value_name="eur")
 ch.bar(long, "month", "eur", by="kind", stacked=True)
+```
+
+```python
+import numpy as np
+
+ch.surface(lambda x, y: np.sin(x) * np.cos(y), x=(-3, 3), y=(-3, 3))   # drag to rotate
 ```
 
 Every function has examples in its docstring: `help(ch.bar)`.
@@ -90,7 +99,7 @@ ch.dashboard([
 
 A dashboard accepts charts, DataFrames, Markdown strings and raw ECharts options. `link=True` on a row or dashboard makes the charts share their tooltip and zoom.
 
-Files load ECharts from a CDN and are small. For a file that works offline, use `fig.save("report.html", offline=True)`, or `ch.set_assets("inline")` for everything (adds about 1.1 MB).
+Files load ECharts from a CDN and are small. For a file that works offline, use `fig.save("report.html", offline=True)`, or `ch.set_assets("inline")` for everything (adds about 1.1 MB, and 0.6 MB more with 3D charts).
 
 ## Live apps
 
@@ -119,6 +128,18 @@ app = ch.create_app(build, {"metric": ["sales", "costs"], "top": (1, 6), "stacke
 ```
 
 charmi has no login. Put one in front before exposing an app to the internet.
+
+## Streamlit
+
+A charmi chart is a self-contained page, so one line places it, 3D and controls included:
+
+```python
+import streamlit as st
+
+st.iframe(fig.to_html(embed=True))
+```
+
+Streamlit widgets can drive the chart, because Streamlit reruns the script. Clicks inside the chart are not sent back to Python. See [the example](https://github.com/mixstam1821/charmi/blob/main/examples/apps/streamlit_app.py).
 
 ## From one line to raw ECharts
 
@@ -159,6 +180,8 @@ Both built-in palettes were checked for contrast and for colour-blind readers. I
 
 - Values passed to JavaScript arguments (`ch.js`, string `text_input` / `number_input`), `html_block` and `text_block` are inserted as they are. Do not build them from untrusted input. Titles, labels and table cells are escaped.
 - Time axes show the times in your data, without converting them to the reader's time zone.
+- Click a chart before using the wheel to zoom; until then the wheel scrolls the page.
+- For very long pages, `ch.dashboard(..., lazy=True)` draws each chart when it scrolls into view.
 - Everything drawn in a static page is inside the file. For millions of rows, use `ch.serve` and aggregate in Python.
 
 ## Development
@@ -169,8 +192,9 @@ pip install -e ".[dev]" && playwright install chromium
 pytest                          # add -m "not browser" to skip the browser tests
 ruff check .
 python examples/gallery.py      # rebuilds docs/index.html
+python examples/showcase.py docs/showcase.html
 ```
 
 ## License
 
-MIT. The bundled Apache ECharts is licensed under [Apache 2.0](https://github.com/mixstam1821/charmi/blob/main/src/charmi/static/echarts.LICENSE.txt).
+MIT. Bundled: Apache ECharts ([Apache 2.0](https://github.com/mixstam1821/charmi/blob/main/src/charmi/static/echarts.LICENSE.txt)) and ECharts GL ([BSD 3-Clause](https://github.com/mixstam1821/charmi/blob/main/src/charmi/static/echarts-gl.LICENSE.txt)).

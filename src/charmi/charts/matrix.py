@@ -20,6 +20,29 @@ def _ramp(low: str | None, mid: str | None, high: str | None, colors: Any, diver
     return "charmi:div" if diverging else "charmi:seq"
 
 
+def read_matrix(fn: str, m: Any, x: Any, y: Any, value: str | None) -> tuple[list[str], list[str], np.ndarray]:
+    """A matrix, a wide table, or a long table (with ``value``) as ``(x labels, y labels, rows)``."""
+    if is_frame(m):
+        df = as_frame(m)
+        if value is not None:
+            for c in (x, y, value):
+                column(df, c)
+            if df.duplicated([x, y]).any():
+                raise ValueError(f"{fn}(): several rows share the same {x!r} and {y!r}; aggregate first")
+            xs, ys = (sorted(u) if axis_type(u) != "category" else u for u in (list(pd.unique(df[x])), list(pd.unique(df[y]))))
+            df = df.pivot(index=y, columns=x, values=value).reindex(index=ys, columns=xs)
+            return labels(list(df.columns)), labels(list(df.index)), df.to_numpy(dtype=float, na_value=np.nan)
+        a = df.to_numpy(dtype=float, na_value=np.nan)
+        xl, yl = labels(list(df.columns)), labels(list(df.index))
+    else:
+        a = np.array([[np.nan if v is None else v for v in r] for r in m], dtype=float)
+        xl, yl = [str(i) for i in range(a.shape[1])], [str(i) for i in range(a.shape[0])]
+    xl, yl = labels(values(x)) if x is not None else xl, labels(values(y)) if y is not None else yl
+    if a.shape != (len(yl), len(xl)):
+        raise ValueError(f"{fn}(): data has {a.shape[0]} rows and {a.shape[1]} columns, but there are {len(yl)} y labels and {len(xl)} x labels")
+    return xl, yl, a
+
+
 def heatmap(
     data: Any = None, x: Any = None, y: Any = None, value: str | None = None, *,
     dropdown: dict | None = None, dropdown_label: str = "Dataset", tabs: dict | None = None, slider: dict | None = None, slider_label: str = "Dataset",
@@ -44,25 +67,7 @@ def heatmap(
     there are at most 150 cells.
     """
     def grid(m: Any) -> tuple[list[str], list[str], np.ndarray]:
-        if is_frame(m):
-            df = as_frame(m)
-            if value is not None:
-                for c in (x, y, value):
-                    column(df, c)
-                if df.duplicated([x, y]).any():
-                    raise ValueError(f"heatmap(): several rows share the same {x!r} and {y!r}; aggregate first")
-                xs, ys = (sorted(u) if axis_type(u) != "category" else u for u in (list(pd.unique(df[x])), list(pd.unique(df[y]))))
-                df = df.pivot(index=y, columns=x, values=value).reindex(index=ys, columns=xs)
-                return labels(list(df.columns)), labels(list(df.index)), df.to_numpy(dtype=float, na_value=np.nan)
-            a = df.to_numpy(dtype=float, na_value=np.nan)
-            xl, yl = labels(list(df.columns)), labels(list(df.index))
-        else:
-            a = np.array([[np.nan if v is None else v for v in r] for r in m], dtype=float)
-            xl, yl = [str(i) for i in range(a.shape[1])], [str(i) for i in range(a.shape[0])]
-        xl, yl = labels(values(x)) if x is not None else xl, labels(values(y)) if y is not None else yl
-        if a.shape != (len(yl), len(xl)):
-            raise ValueError(f"heatmap(): data has {a.shape[0]} rows and {a.shape[1]} columns, but there are {len(yl)} y labels and {len(xl)} x labels")
-        return xl, yl, a
+        return read_matrix("heatmap", m, x, y, value)
 
     views = next((list(m.values()) for m in (dropdown, tabs, slider) if m), [data])
     if views[0] is None:

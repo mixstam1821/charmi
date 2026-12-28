@@ -11,7 +11,7 @@ from ._common import legend as _legend
 
 
 def radar(
-    data: Any, axes: list[str] | None = None, *, name: str | None = None, max_values: dict[str, float] | list[float] | None = None,
+    data: Any = None, axes: list[str] | None = None, *, name: str | None = None, max_values: dict[str, float] | list[float] | None = None,
     dropdown: dict | None = None, dropdown_label: str = "View", tabs: dict | None = None, slider: dict | None = None, slider_label: str = "View",
     area: bool = True, shape: str = "polygon", color: str | list[str] | None = None,
     title: str = "", legend: bool = True, height: Any = "460px", col_span: int = 1, output: str | None = None, _as_block: bool = False,
@@ -26,6 +26,8 @@ def radar(
     Each axis runs from zero to its largest value; set ``max_values`` for fixed limits.
     """
     def unpack(d: Any) -> tuple[list[str], dict[str, list]]:
+        if d is None:
+            raise ValueError("radar(): no data")
         if is_frame(d):
             df = as_frame(d)
             cols = axes or numeric_columns(df, [name] if name else [])

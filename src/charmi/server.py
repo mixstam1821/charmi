@@ -265,7 +265,8 @@ def mount(app: FastAPI, builder: Callable[..., Any], controls: Controls = None, 
         body = (f'<div class="cs-progress"></div><div class="{"cs-sidebar" if layout == "sidebar" and items else "ec-dashboard"}">'
                 f'<div id="cs-controls" class="cs-bar"></div><div id="cs-chart-area" class="ec-dashboard">{html}</div></div>')
         page = _page.render(body, f"{script}\nCharmi.app({dumps(cfg)});", title=title, subtitle=subtitle, theme=theme,
-                            theme_toggle=theme_toggle, offline=False, echarts_src=f"{root}{api}/echarts.min.js")
+                            theme_toggle=theme_toggle, offline=False, echarts_src=f"{root}{api}/echarts.min.js",
+                            gl_src=f"{root}{api}/echarts-gl.min.js")
         return HTMLResponse(page)
 
     async def update(request: Request) -> Response:
@@ -278,15 +279,18 @@ def mount(app: FastAPI, builder: Callable[..., Any], controls: Controls = None, 
         html, script = await run_in_threadpool(_render, builder, read(raw))
         return JSONResponse({"html": html, "script": script})
 
-    async def echarts() -> Response:
-        return Response(_page.asset("echarts.min.js"), media_type="text/javascript", headers={"Cache-Control": "public, max-age=604800"})
+    def script(name: str) -> Callable[[], Any]:
+        async def send() -> Response:
+            return Response(_page.asset(name), media_type="text/javascript", headers={"Cache-Control": "public, max-age=604800"})
+        send.__annotations__ = {}
+        return send
 
     for fn in (home, update):  # resolve the annotations FastAPI reads; Request is only imported here
         fn.__annotations__ = {"request": Request}
-    echarts.__annotations__ = {}
     app.add_api_route(base, home, methods=["GET"], include_in_schema=False)
     app.add_api_route(f"{api}/update", update, methods=["POST"], include_in_schema=False)
-    app.add_api_route(f"{api}/echarts.min.js", echarts, methods=["GET"], include_in_schema=False)
+    for name in ("echarts.min.js", "echarts-gl.min.js"):
+        app.add_api_route(f"{api}/{name}", script(name), methods=["GET"], include_in_schema=False)
 
 
 def _check_names(builder: Callable[..., Any], items: list[Control]) -> None:

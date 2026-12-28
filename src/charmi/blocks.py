@@ -5,7 +5,10 @@ from __future__ import annotations
 import base64
 import copy
 import html as _html
+import io
+import keyword
 import re
+import tokenize
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -59,10 +62,14 @@ class Block:
 
     # -- output --------------------------------------------------------------
 
-    def to_html(self, *, offline: bool | None = None, _embed: bool = False) -> str:
-        """The complete page as a string. ``offline=True`` embeds ECharts in it."""
+    def to_html(self, *, offline: bool | None = None, embed: bool = False) -> str:
+        """The complete page as a string.
+
+        ``offline=True`` includes ECharts itself. ``embed=True`` drops the outer margin and background,
+        for use in an iframe, for example ``st.iframe(fig.to_html(embed=True))`` in Streamlit.
+        """
         body, script = _page.fragment([self])
-        html = _page.render(body, script, offline=offline, embed=_embed)
+        html = _page.render(body, script, offline=offline, embed=embed)
         return html.replace("<title>charmi</title>", f"<title>{esc(str(self.title))}</title>") if self.title else html
 
     def save(self, path: str | Path, *, offline: bool | None = None, width: int = 1200) -> str:
@@ -84,7 +91,7 @@ class Block:
         return 480
 
     def _repr_html_(self) -> str:
-        return _page.iframe(self.to_html(_embed=True), self._height_hint())
+        return _page.iframe(self.to_html(embed=True), self._height_hint())
 
     # Blocks were plain dicts before 0.2; keep block["html"] / ["script"] / ["col_span"] readable.
     def __getitem__(self, key: str) -> Any:
@@ -170,6 +177,10 @@ class Chart(Block):
             spec["options"] = list(self.options.values())
         if ctx.group:
             spec["group"] = ctx.group
+        if any(_is_gl(o) for o in self.options.values()):
+            spec["gl"] = True
+        if ctx.lazy:
+            spec["lazy"] = True
         ctx.scripts.append(f"Charmi.mount({dumps(cid)}, {dumps(spec)});")
         return self._card(
             f'<div id="{cid}-ctl" class="ec-ctrls"></div>'
@@ -179,6 +190,12 @@ class Chart(Block):
     def __repr__(self) -> str:
         kinds = sorted({s.get("type", "?") for s in _as_list(self.option.get("series"))})
         return f"<charmi.Chart {'+'.join(kinds) or 'empty'}{f' {self.title!r}' if self.title else ''}>"
+
+
+def _is_gl(option: Option) -> bool:
+    """Whether an option needs ECharts GL."""
+    return any(k in option for k in ("grid3D", "globe", "geo3D", "mapbox3D")) or any(
+        str(s.get("type", "")).endswith(("3D", "GL")) or s.get("type") == "surface" for s in _as_list(option.get("series")) if isinstance(s, dict))
 
 
 def _as_list(v: Any) -> list:
@@ -212,26 +229,35 @@ class Row(Block):
         return f'<div class="ec-row" style="grid-template-columns:{grid}">{body}</div>'
 
 
+class Column(Block):
+    def __init__(self, blocks: Sequence[Any], col_span: int = 1) -> None:
+        self.blocks, self.col_span = [as_block(b) for b in blocks], col_span
+
+    def _render(self, ctx: _page.Context) -> str:
+        return f'<div class="ec-column" style="--span:{self.col_span}">{_grouped(self.blocks, ctx, False)}</div>'
+
+
 class Page(Block):
     """A dashboard. Made by :func:`dashboard`."""
 
     def __init__(self, blocks: Sequence[Any], title: str = "", subtitle: str = "", theme: str | None = None,
-                 theme_toggle: bool = False, link: bool = False, height: str | int = "480px") -> None:
+                 theme_toggle: bool = False, link: bool = False, height: str | int = "480px", lazy: bool = False) -> None:
         self.blocks = [as_block(b) for b in blocks]
         self.title, self.subtitle, self.theme = title, subtitle, theme
-        self.theme_toggle, self.link, self.height = theme_toggle, link, height
+        self.theme_toggle, self.link, self.height, self.lazy = theme_toggle, link, height, lazy
 
     def _render(self, ctx: _page.Context) -> str:
+        ctx.lazy = ctx.lazy or self.lazy
         return _grouped(self.blocks, ctx, self.link)
 
     def _height_hint(self) -> int:
         m = re.match(r"\s*(\d+)", str(self.height))
         return int(m.group(1)) if m else 480
 
-    def to_html(self, *, offline: bool | None = None, _embed: bool = False) -> str:
+    def to_html(self, *, offline: bool | None = None, embed: bool = False) -> str:
         body, script = _page.fragment([self])
         return _page.render(body, script, title=self.title, subtitle=self.subtitle, theme=self.theme,
-                            theme_toggle=self.theme_toggle, offline=offline, embed=_embed)
+                            theme_toggle=self.theme_toggle, offline=offline, embed=embed)
 
     def __repr__(self) -> str:
         return f"<charmi.Page {self.title!r}: {len(self.blocks)} block(s)>"
@@ -305,6 +331,36 @@ def text_block(content: str, title: str = "", col_span: int = 1) -> HTML:
     HTML in the text is passed through, so do not pass text from untrusted sources.
     """
     return HTML(f'<div class="ec-text">{_markdown(content)}</div>', title=title, col_span=col_span)
+
+
+def code_block(source: str, title: str = "", col_span: int = 1) -> HTML:
+    """Python source with syntax colours and a copy button."""
+    source = source.strip("\n")
+    return HTML(
+        '<div class="ec-code"><button type="button" class="ec-btn ec-copy" onclick="Charmi.copy(this)">Copy</button>'
+        f'<pre tabindex="0"><code>{_highlight(source)}</code></pre></div>', title=title, col_span=col_span)
+
+
+def _highlight(source: str) -> str:
+    lines = source.splitlines(keepends=True)
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line))
+    out, pos, prev = [], 0, ""
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(source).readline):
+            name = tokenize.tok_name[t.type]
+            kind = ("s" if name in ("STRING", "FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END") else "c" if name == "COMMENT" else "n" if name == "NUMBER"
+                    else "k" if name == "NAME" and keyword.iskeyword(t.string) else "f" if name == "NAME" and prev == "." else "")
+            prev = t.string
+            a, b = starts[t.start[0] - 1] + t.start[1] if t.start[0] <= len(lines) else len(source), 0
+            b = starts[t.end[0] - 1] + t.end[1] if t.end[0] <= len(lines) else len(source)
+            if kind and b > a >= pos:
+                out += [esc(source[pos:a]), f'<span class="tk-{kind}">{esc(source[a:b])}</span>']
+                pos = b
+    except (tokenize.TokenError, SyntaxError):
+        pass  # show the rest without colours
+    return "".join(out) + esc(source[pos:])
 
 
 def _markdown(md: str) -> str:
@@ -493,8 +549,13 @@ def row(*blocks: Any, columns: int | Sequence[float] | None = None, link: bool =
     return Row(blocks, columns, link)
 
 
+def column(*blocks: Any, col_span: int = 1) -> Column:
+    """Stack blocks on top of each other inside a row: ``row(big, column(small, small))``."""
+    return Column(blocks, col_span)
+
+
 def dashboard(blocks: Any, title: str = "", output: str | None = None, height: str | int = "480px", *,
-              subtitle: str = "", theme: str | None = None, theme_toggle: bool = False, link: bool = False) -> Any:
+              subtitle: str = "", theme: str | None = None, theme_toggle: bool = False, link: bool = False, lazy: bool = False) -> Any:
     """Stack blocks into a page.
 
     Parameters
@@ -505,9 +566,10 @@ def dashboard(blocks: Any, title: str = "", output: str | None = None, height: s
     theme : overrides the global theme for this page.
     theme_toggle : add a light/dark button.
     link : share tooltip and zoom between all charts on the page.
+    lazy : draw each chart when it is scrolled into view; makes very long pages open quickly.
     """
     blocks = list(blocks) if isinstance(blocks, (list, tuple)) else [blocks]
-    return emit(Page(blocks, title, subtitle, theme, theme_toggle, link, height), output)
+    return emit(Page(blocks, title, subtitle, theme, theme_toggle, link, height, lazy), output)
 
 
 def col(df: Any, column: str) -> list:

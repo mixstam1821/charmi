@@ -161,7 +161,7 @@ def test_calendar_covers_every_year():
     lambda: ch.boxplot(tabs={"q": {"a": [1, 2, 3]}}), lambda: ch.histogram(slider={"q": [1, 2, 3]}), lambda: ch.heatmap(dropdown={"q": [[1]]}),
     lambda: ch.treemap(tabs={"q": {"a": 1}}), lambda: ch.funnel(tabs={"q": (["a"], [1])}), lambda: ch.sankey(slider={"q": [("a", "b", 1)]}),
     lambda: ch.sunburst(tabs={"q": {"a": 1}}), lambda: ch.chord(tabs={"q": ([[0, 1], [1, 0]], ["a", "b"])}), lambda: ch.gauge(dropdown={"q": 4}),
-    lambda: ch.calendar_heatmap(tabs={"q": {"2024-01-01": 1}}), lambda: ch.scatter(tabs={"q": ([1], [2])}), lambda: ch.radar({"a": [1, 2]}, ["x", "y"]),
+    lambda: ch.calendar_heatmap(tabs={"q": {"2024-01-01": 1}}), lambda: ch.scatter(tabs={"q": ([1], [2])}), lambda: ch.radar(tabs={"q": {"a": [1, 2]}}, axes=["x", "y"]),
 ])
 def test_controls_work_without_base_data(make):
     assert make().to_html()
@@ -186,3 +186,35 @@ def test_waterfall_runs_through_zero_and_ends_on_the_total():
 def test_diverging_mirrors_the_second_series():
     fig = ch.bar(["a"], {"L": [2], "R": [3]}, diverging=True)
     assert [s["data"] for s in fig.option["series"]] == [[2], [-3]]
+
+
+# -- 3D ----------------------------------------------------------------------
+
+def test_surface_grid_order():
+    fig = ch.surface([[1, 2, 3], [4, 5, 6]], x=[10, 20, 30], y=[0, 1])
+    assert series(fig)["dataShape"] == [2, 3]
+    assert series(fig)["data"][3] == [10, 1, 4]
+    f = ch.surface(lambda x, y: x + 10 * y, x=(0, 1), y=(0, 2), points=3)
+    assert series(f)["data"][5] == [1, 1, 11]
+    with pytest.raises(ValueError, match="3 columns but x has 2"):
+        ch.surface([[1, 2, 3]], x=[1, 2])
+
+
+def test_scatter3d_shapes():
+    df = pd.DataFrame({"a": [1, 2, None], "b": [1, 2, 3], "c": [1, 2, 3], "g": ["x", "y", "y"], "w": [5, 6, 7]})
+    fig = ch.scatter3d(df, "a", "b", "c", by="g")
+    assert [(s["name"], s["data"]) for s in fig.option["series"]] == [("x", [[1, 1, 1]]), ("y", [[2, 2, 2]])]
+    assert series(ch.scatter3d(df, "a", "b", "c", color_by="w"))["data"][1] == [2, 2, 2, 6]
+    assert len(series(ch.scatter3d([1, 2], [1, 2], [1, 2]))["data"]) == 2
+    with pytest.raises(ValueError, match="x, y and z"):
+        ch.scatter3d([1, 2], [1, 2])
+
+
+def test_bar3d_matches_heatmap_input():
+    long = pd.DataFrame({"x": ["a", "b"], "y": ["p", "p"], "v": [1, 2]})
+    assert series(ch.bar3d(long, "x", "y", "v"))["data"] == [[0, 0, 1], [1, 0, 2]]
+
+
+def test_gl_is_included_only_when_needed():
+    flat, solid = ch.line([1, 2]).to_html(offline=True), ch.line3d([1, 2], [1, 2], [1, 2]).to_html(offline=True)
+    assert len(solid) - len(flat) > 500_000

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- 3D charts: `surface`, `scatter3d`, `bar3d` and `line3d`. Raw ECharts GL options work in `ch.chart()` too.
+- `code_block`, `column`, `dashboard(lazy=True)` and `to_html(embed=True)`.
+- `examples/showcase.py`: every chart type several ways, each with its code. A Streamlit example.
+
+### Changed
+
+- The mouse wheel scrolls the page until a chart is clicked, instead of being caught by zoomable charts.
+- Funnels move their labels outside when a stage is too narrow for them.
+
+### Fixed
+
+- `radar` can be called with only `tabs=`, `dropdown=` or `slider=`.
+- Radial trees, circular networks and large networks no longer spill over the edge; labels of vertical trees no longer overlap.
+
 ## 0.2.0
 
 First packaged release. The three files `charmi.py`, `charmi_additions.py` and `charmi_serve.py` are now one package.

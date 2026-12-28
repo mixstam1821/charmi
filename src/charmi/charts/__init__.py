@@ -6,8 +6,9 @@ from .flow import chord, network, sankey, tree
 from .matrix import calendar_heatmap, heatmap
 from .multivariate import gauge, parallel, radar
 from .parts import funnel, pie, sunburst, treemap
+from .three_d import bar3d, line3d, scatter3d, surface
 
 __all__ = [
-    "bar", "boxplot", "calendar_heatmap", "candlestick", "chord", "funnel", "gauge", "heatmap", "histogram", "line",
-    "network", "parallel", "pie", "radar", "sankey", "scatter", "sunburst", "tree", "treemap",
+    "bar", "bar3d", "boxplot", "calendar_heatmap", "candlestick", "chord", "funnel", "gauge", "heatmap", "histogram", "line", "line3d",
+    "network", "parallel", "pie", "radar", "sankey", "scatter", "scatter3d", "sunburst", "surface", "tree", "treemap",
 ]

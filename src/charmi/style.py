@@ -127,6 +127,7 @@ def tokens(name: str) -> dict[str, Any]:
     t = dict(CONFIG.themes[name])
     if CONFIG.palette:
         t["palette"] = CONFIG.palette
+    t["font"] = _font("ui")
     return t
 
 
