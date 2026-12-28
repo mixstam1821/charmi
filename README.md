@@ -2,9 +2,10 @@
 
 Beautiful, interactive [ECharts](https://echarts.apache.org) from Python. One line for a chart, one file for a dashboard, one function for a live app.
 
+**[Showcase: every chart with its code](https://mixstam1821.github.io/charmi/showcase.html)**
+
 ![A charmi dashboard](https://raw.githubusercontent.com/mixstam1821/charmi/main/docs/images/dashboard.png)
 
-**[Showcase: every chart with its code](https://mixstam1821.github.io/charmi/showcase.html)** · [Gallery](https://mixstam1821.github.io/charmi/) · [Examples](https://github.com/mixstam1821/charmi/tree/main/examples) · [Changelog](https://github.com/mixstam1821/charmi/blob/main/CHANGELOG.md)
 
 ```bash
 pip install charmi              # charts and dashboards
